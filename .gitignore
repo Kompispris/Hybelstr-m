@@ -1,0 +1,16 @@
+node_modules/
+dist/
+.DS_Store
+*.tsbuildinfo
+.env*
+*.pem
+Fakturaer/
+Leverandorfakturaer/
+Sikkerhetskopier/
+Oppdateringer/
+Utvikling/signering/
+Utvikling/GitHub/
+Utvikling/qa-store/
+Utvikling/qa/*.cjs
+Utvikling/Testdata/
+Utvikling/*.tar.gz

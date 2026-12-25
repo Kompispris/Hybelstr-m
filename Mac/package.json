@@ -1,0 +1,23 @@
+{
+  "name": "hybelstrom-local",
+  "productName": "Hybelstr\u00f8m",
+  "version": "1.8.4",
+  "description": "Lokal str\u00f8mfakturering for hybelen",
+  "main": "main.cjs",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "build": "vite build",
+    "start": "electron ."
+  },
+  "dependencies": {
+    "react": "19.2.6",
+    "react-dom": "19.2.6",
+    "lucide-react": "^1.31.0"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "6.0.2",
+    "vite": "8.0.13",
+    "electron": "44.7.0"
+  }
+}

@@ -1,0 +1,11 @@
+import {build} from '../kildekode/node_modules/vite/dist/node/index.js';
+import react from '../kildekode/node_modules/@vitejs/plugin-react/dist/index.js';
+import * as esbuild from '../kildekode/node_modules/.pnpm/node_modules/esbuild/lib/main.js';
+import path from 'node:path';
+import {fileURLToPath} from 'node:url';
+await import('../kildekode/scripts/prepare-pdf-worker.mjs');
+const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..'),packages=path.join(root,'kildekode/node_modules');
+await build({configFile:false,root:path.join(root,'Mac/renderer'),base:'./',publicDir:path.join(root,'kildekode/public'),plugins:[react()],resolve:{alias:{react:path.join(packages,'react'),'react-dom':path.join(packages,'react-dom')}},css:{postcss:{}},build:{outDir:path.join(root,'Mac/dist'),emptyOutDir:true}});
+await esbuild.build({entryPoints:[path.join(root,'kildekode/lib/rental-management.ts')],bundle:true,platform:'node',format:'cjs',outfile:path.join(root,'Mac/management.cjs')});
+await esbuild.build({entryPoints:[path.join(root,'kildekode/lib/pdf.ts')],bundle:true,platform:'node',format:'cjs',outfile:path.join(root,'Mac/pdf.cjs')});
+await esbuild.build({entryPoints:[path.join(root,'kildekode/lib/invoice-packet.ts')],bundle:true,platform:'node',format:'cjs',outfile:path.join(root,'Mac/invoice-packet.cjs')});

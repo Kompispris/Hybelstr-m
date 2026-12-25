@@ -1,0 +1,12 @@
+import * as esbuild from '../kildekode/node_modules/.pnpm/node_modules/esbuild/lib/main.js';
+import Module from 'node:module';
+import assert from 'node:assert/strict';
+const objects=new Map();globalThis.billApiTest={user:{userId:'owner-a'},bucket:{async put(key,bytes,options){objects.set(key,{bytes,...options})},async get(key){const o=objects.get(key);return o?{body:o.bytes,httpMetadata:o.httpMetadata,customMetadata:o.customMetadata}:null}}};
+const result=await esbuild.build({entryPoints:['kildekode/app/api/supplier-bills/route.ts'],bundle:true,platform:'node',format:'cjs',write:false,plugins:[{name:'runtime',setup(b){b.onResolve({filter:/^(cloudflare:workers|.*chatgpt-auth)$/},x=>({path:x.path,namespace:'test'}));b.onLoad({filter:/.*/,namespace:'test'},x=>({contents:x.path==='cloudflare:workers'?'export const env={BUCKET:globalThis.billApiTest.bucket}':'export async function getChatGPTUser(){return globalThis.billApiTest.user}'}))}}]});const mod=new Module('bill-api');mod._compile(result.outputFiles[0].text,'bill-api');const api=mod.exports;
+const bytes=Buffer.from('%PDF-1.4\nInvoice QA'),upload=(body=bytes,origin='https://qa.example')=>new Request('https://qa.example/api/supplier-bills?name=strom.pdf',{method:'PUT',headers:{origin},body});
+const saved=await api.PUT(upload());assert.equal(saved.status,200);const {file}=await saved.json();assert.match(file.id,/^[a-f0-9]{64}$/);const url='https://qa.example/api/supplier-bills?id='+file.id;
+let read=await api.GET(new Request(url));assert.equal(read.status,200);assert.deepEqual(new Uint8Array(await read.arrayBuffer()),new Uint8Array(bytes));assert.match(read.headers.get('content-disposition'),/attachment/);
+globalThis.billApiTest.user={userId:'owner-b'};assert.equal((await api.GET(new Request(url))).status,404);
+assert.equal((await api.PUT(upload(bytes,'https://foreign.example'))).status,403);assert.equal((await api.PUT(upload(Buffer.from('<html>invalid</html>')))).status,400);
+globalThis.billApiTest.user=null;assert.equal((await api.PUT(upload())).status,401);assert.equal((await api.GET(new Request(url))).status,401);
+delete globalThis.billApiTest;console.log('Attachment API passed: upload, download, account isolation, origin, type and sign-in checks.');

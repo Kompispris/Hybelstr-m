@@ -1,0 +1,23 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import {createRequire} from 'node:module';
+const require=createRequire(import.meta.url),{makeInvoicePacket}=require('../Mac/invoice-packet.cjs'),{PDFDocument,StandardFonts}=require('../kildekode/node_modules/pdf-lib');
+const original=async text=>{const doc=await PDFDocument.create(),font=await doc.embedFont(StandardFonts.Helvetica),page=doc.addPage();page.drawText(text,{x:48,y:750,size:18,font});return doc.save()};
+const first=await original('ORIGINAL - STROMFAKTURA - 3 000,00 kr'),second=await original('ORIGINAL - NETTLEIE - 2 000,00 kr');
+const fileA={id:'a'.repeat(64),name:'strom.pdf',mime:'application/pdf'},fileB={id:'b'.repeat(64),name:'nettleie.pdf',mime:'application/pdf'};
+const invoice={id:'qa',number:'EKSEMPEL',kind:'combined',month:'2026-11',date:'2026-12-01',due:'2026-12-15',customer:{name:'Eksempel Leietaker',address:'Eksempelveien 1',email:'tenant@example.test'},sender:{name:'Eksempel Utleier',address:'Eksempelveien 1',email:'qa@example.test',account:'1234 56 78901'},kwh:500,house:2000,cost:5000,rate:2.5,electricityTotal:1250,rent:10000,total:11250,supplierBills:{electricity:{amount:3000,file:fileA},grid:{amount:2000,file:fileB},confirmed:true}};
+const files=new Map([[fileA.id,first],[fileB.id,second]]),bytes=await makeInvoicePacket(invoice,async f=>files.get(f.id));
+const packet=await PDFDocument.load(bytes);assert.equal(packet.getPageCount(),3);
+const onlyRent={...invoice,kind:'rent',kwh:0,house:1,cost:0,rate:0,electricityTotal:0,total:10000,supplierBills:undefined};
+const rentBytes=await makeInvoicePacket(onlyRent,async()=>{throw Error('Rent must not load electricity attachments')});assert.equal((await PDFDocument.load(rentBytes)).getPageCount(),1);
+const electricityBytes=await makeInvoicePacket({...invoice,kind:'electricity',rent:0,total:1250},async f=>files.get(f.id));assert.equal((await PDFDocument.load(electricityBytes)).getPageCount(),3);
+fs.mkdirSync('Utvikling/Testdata',{recursive:true});fs.writeFileSync('Utvikling/Testdata/kun-husleie.pdf',rentBytes);
+await assert.rejects(makeInvoicePacket(invoice,async()=>{throw Error('missing')}),/kunne ikke hentes/);
+await assert.rejects(makeInvoicePacket(invoice,async()=>new Uint8Array([1,2,3])),/kunne ikke leses/);
+const pdf=await import('../kildekode/node_modules/pdfjs-dist/legacy/build/pdf.mjs'),task=pdf.getDocument({data:bytes.slice(),useSystemFonts:true});
+try{const doc=await task.promise;const texts=[];for(let n=1;n<=doc.numPages;n++){const page=await doc.getPage(n),content=await page.getTextContent();texts.push(content.items.map(x=>x.str||'').join(' '))}assert.match(texts[0],/11 250,00/);assert.match(texts[0],/3 000,00/);assert.match(texts[0],/2 000,00/);assert.match(texts[0],/1 250,00/);assert.match(texts[1],/ORIGINAL - STROMFAKTURA/);assert.match(texts[2],/ORIGINAL - NETTLEIE/)}finally{await task.destroy()}
+fs.mkdirSync('Utvikling/Testdata',{recursive:true});fs.writeFileSync('Utvikling/Testdata/samlet-faktura-eksempel.pdf',bytes);
+const credit={...invoice,cost:2783.88,rate:2783.88/2000,electricityTotal:695.97,total:10695.97,supplierBills:{...invoice.supplierBills,electricity:{...invoice.supplierBills.electricity,amount:6922.9},grid:{...invoice.supplierBills.grid,amount:-4139.02}}};
+const creditFiles=new Map([[fileA.id,await original('ORIGINAL - STROM - 6 922,90 kr')],[fileB.id,await original('ORIGINAL - ELVIA - TIL GODE -4 139,02 kr')]]);
+const creditBytes=await makeInvoicePacket(credit,async f=>creditFiles.get(f.id));assert.equal((await PDFDocument.load(creditBytes)).getPageCount(),3);fs.writeFileSync('Utvikling/Testdata/samlet-faktura-norgespris.pdf',creditBytes);
+console.log('Single PDF packet passed: payment summary, exact totals, both originals in order, and missing/corrupt attachment rejection.');

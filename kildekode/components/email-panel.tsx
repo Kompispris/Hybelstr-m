@@ -1,0 +1,8 @@
+'use client';
+import {useState} from 'react';
+import {Mail} from 'lucide-react';
+export default function EmailPanel({request}:{request?:(action:string)=>Promise<any>}){
+ const [busy,setBusy]=useState(false),[message,setMessage]=useState('');
+ async function run(action:string){setBusy(true);setMessage('');try{const result=await request!(action);if(result.error)throw Error(result.error);setMessage(result.message||'Outlook er åpnet.')}catch(e:any){setMessage(e.message)}finally{setBusy(false)}}
+ return <section className="panel settingscard"><Mail/><h2>E-post med Outlook på Mac</h2><span className="status">Kontoen brukes fra Outlook</span><p>Legg til e-postkontoen i Outlook: Outlook → Innstillinger → Kontoer → Legg til konto. Hvis kontoen allerede finnes der, er den klar til bruk.</p><p>Hybelstrøm klargjør en e-post med fakturaen. Kontroller mottaker, avsenderkonto og PDF før du trykker Send i Outlook.</p>{request?<><button className="primary" disabled={busy} onClick={()=>run('open')}>Åpne Outlook / legg til konto</button><button disabled={busy} onClick={()=>run('test')}>Åpne testutkast med PDF</button><p className="muted">Testen bruker din e-post fra Min info og lagrer ingen faktura i historikken.</p></>:<><p>Knappen «Åpne i Outlook» finnes i Mac-programmet. I nettversjonen kan du laste ned et e-postutkast med PDF vedlagt.</p><a className="buttonlink" href="/updates">Hent siste Mac-versjon</a></>}{message&&<p role="status">{message}</p>}<p className="muted">Ingen e-post sendes automatisk. På enkelte Outlook-versjoner må PDF-en legges ved manuelt; Hybelstrøm viser filen i Finder.</p></section>;
+}

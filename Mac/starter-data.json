@@ -1,0 +1,13 @@
+{
+  "customers": [],
+  "readings": [],
+  "invoices": [],
+  "settings": {
+    "name": "",
+    "address": "",
+    "email": "",
+    "account": "",
+    "days": 14,
+    "next": 1
+  }
+}

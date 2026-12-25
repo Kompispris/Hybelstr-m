@@ -1,0 +1,35 @@
+import * as esbuild from '../kildekode/node_modules/.pnpm/node_modules/esbuild/lib/main.js';
+import {DatabaseSync} from 'node:sqlite';
+import Module from 'node:module';
+import assert from 'node:assert/strict';
+const sql=new DatabaseSync(':memory:');
+sql.exec('CREATE TABLE accounts(id TEXT PRIMARY KEY,data TEXT,revision INTEGER)');
+const db={prepare(query){let values=[];return {bind(...x){values=x;return this},async first(){return sql.prepare(query).get(...values)||null},async all(){return {results:sql.prepare(query).all(...values)}},async run(){const r=sql.prepare(query).run(...values);return {meta:{changes:Number(r.changes)}}}}},async batch(statements){sql.exec('BEGIN');try{const r=[];for(const s of statements)r.push(await s.run());sql.exec('COMMIT');return r}catch(e){sql.exec('ROLLBACK');throw e}}};
+globalThis.hybelstromWebTest={db,user:{userId:'owner-a'}};
+async function load(entry){
+ const result=await esbuild.build({entryPoints:[entry],bundle:true,platform:'node',format:'cjs',write:false,plugins:[{name:'isolated-runtime',setup(b){b.onResolve({filter:/^(cloudflare:workers|.*chatgpt-auth)$/},args=>({path:args.path,namespace:'test-runtime'}));b.onLoad({filter:/.*/,namespace:'test-runtime'},args=>({contents:args.path==='cloudflare:workers'?'export const env={DB:globalThis.hybelstromWebTest.db}':'export async function getChatGPTUser(){return globalThis.hybelstromWebTest.user}',loader:'js'}))}}]});
+ const module=new Module(entry);module._compile(result.outputFiles[0].text,entry);return module.exports;
+}
+const state=await load('kildekode/app/api/state/route.ts'),backups=await load('kildekode/app/api/backups/route.ts');
+const fixture={customers:[],readings:[],invoices:[],settings:{name:'QA',address:'QA',email:'qa@example.test',account:'12345678901',rent:10000,next:1,days:14}};
+const post=body=>new Request('https://qa.example/api/state',{method:'POST',headers:{origin:'https://qa.example'},body:JSON.stringify(body)});
+assert.equal((await state.POST(post({data:fixture,revision:0}))).status,200);
+assert.equal((await state.POST(post({data:{...fixture,settings:{...fixture.settings,rent:12000}},revision:1}))).status,200);
+assert.equal((await state.POST(post({data:fixture,revision:1}))).status,409);
+assert.equal((await backups.POST(post({action:'create'}))).status,200);
+let list=await (await backups.GET()).json();assert.equal(list.backups.length,2);
+const manual=list.backups.find(x=>x.reason==='Manuell'),daily=list.backups.find(x=>x.reason==='Automatisk');
+assert.equal((await (await backups.POST(post({action:'read',id:manual.id}))).json()).data.settings.rent,12000);
+assert.equal((await (await backups.POST(post({action:'read',id:daily.id}))).json()).data.settings.rent,10000);
+globalThis.hybelstromWebTest.user={userId:'owner-b'};
+assert.equal((await backups.POST(post({action:'read',id:manual.id}))).status,400);
+assert.equal((await (await backups.GET()).json()).backups.length,0);
+globalThis.hybelstromWebTest.user=null;
+assert.equal((await backups.GET()).status,401);assert.equal((await state.GET()).status,401);
+globalThis.hybelstromWebTest.user={userId:'owner-a'};
+assert.equal((await backups.POST(new Request('https://qa.example/api/backups',{method:'POST',headers:{origin:'https://other.example'},body:'{"action":"create"}'}))).status,403);
+const saved=await (await backups.POST(post({action:'read',id:daily.id}))).json();
+assert.equal((await state.POST(post({data:saved.data,revision:2}))).status,200);
+assert.equal((await (await state.GET()).json()).data.settings.rent,10000);
+sql.close();delete globalThis.hybelstromWebTest;
+console.log('Web backup routes passed: daily/manual snapshot, revision conflict, account isolation, sign-in/origin checks and restoration.');
